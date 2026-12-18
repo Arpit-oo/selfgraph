@@ -26,9 +26,13 @@ module.exports = async ({ github, context, core }) => {
     const description = approvers.length
       ? `Approved by ${approvers.join(", ")}`.slice(0, 140)
       : "Needs an approval of the latest commit from a person who is not the author";
-    await github.rest.repos.createCommitStatus({
-      ...context.repo, sha: pr.head.sha, context: "independent-review", state: approvers.length ? "success" : "failure", description,
-    });
+    const state = approvers.length ? "success" : "failure";
+    // GitHub keeps at most 1000 statuses per commit and context, so write only when the result changes.
+    const { data } = await github.rest.repos.getCombinedStatusForRef({ ...context.repo, ref: pr.head.sha, per_page: 100 });
+    const current = data.statuses.find((s) => s.context === "independent-review");
+    if (current?.state !== state || current?.description !== description) {
+      await github.rest.repos.createCommitStatus({ ...context.repo, sha: pr.head.sha, context: "independent-review", state, description });
+    }
     core.info(`#${pr.number}: ${description}`);
   }
 };

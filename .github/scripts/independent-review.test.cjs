@@ -30,18 +30,37 @@ test("capitalization does not split one person", () => {
 test("an account named like a group is a separate person", () => {
   assert.deepEqual(run("jaywyawhare", [review("arinjay", "APPROVED")]), ["arinjay"]);
 });
+const fakeGitHub = (prs, reviews, statuses) => ({
+  rest: {
+    pulls: { list: "list", listReviews: "reviews" },
+    repos: {
+      createCommitStatus: async (s) => statuses.push(s),
+      getCombinedStatusForRef: async ({ ref }) => ({ data: { statuses: statuses.filter((s) => s.sha === ref).reverse() } }),
+    },
+  },
+  paginate: async (fn, args) => (fn === "list" ? prs : reviews[args.pull_number]),
+});
+const prs = [
+  { number: 1, user: { login: "jaywyawhare" }, head: { sha: "a" } },
+  { number: 2, user: { login: "jaywyawhare" }, head: { sha: "b" } },
+];
+const reviews = { 1: [review("arrry-hydraDB", "APPROVED", "a")], 2: [review("SohamRatnaparkhi", "APPROVED", "b")] };
+const context = { repo: { owner: "o", repo: "r" } };
+
 test("each run sets a status on every open PR", async () => {
   const check = require("./independent-review.cjs");
-  const prs = [
-    { number: 1, user: { login: "jaywyawhare" }, head: { sha: "a" } },
-    { number: 2, user: { login: "jaywyawhare" }, head: { sha: "b" } },
-  ];
-  const reviews = { 1: [review("arrry-hydraDB", "APPROVED", "a")], 2: [review("SohamRatnaparkhi", "APPROVED", "b")] };
   const statuses = [];
-  const github = {
-    rest: { pulls: { list: "list", listReviews: "reviews" }, repos: { createCommitStatus: async (s) => statuses.push(s) } },
-    paginate: async (fn, args) => (fn === "list" ? prs : reviews[args.pull_number]),
-  };
-  await check({ github, context: { repo: { owner: "o", repo: "r" } }, core: { info() {} } });
+  await check({ github: fakeGitHub(prs, reviews, statuses), context, core: { info() {} } });
   assert.deepEqual(statuses.map((s) => [s.sha, s.context, s.state]), [["a", "independent-review", "failure"], ["b", "independent-review", "success"]]);
+});
+test("a run with no review change sets no new status", async () => {
+  const check = require("./independent-review.cjs");
+  const statuses = [];
+  const github = fakeGitHub(prs, reviews, statuses);
+  await check({ github, context, core: { info() {} } });
+  await check({ github, context, core: { info() {} } });
+  assert.equal(statuses.length, 2);
+  reviews[2] = [...reviews[2], review("SohamRatnaparkhi", "DISMISSED", "b")];
+  await check({ github, context, core: { info() {} } });
+  assert.deepEqual(statuses.map((s) => [s.sha, s.state]), [["a", "failure"], ["b", "success"], ["b", "failure"]]);
 });
