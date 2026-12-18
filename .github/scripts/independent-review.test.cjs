@@ -30,3 +30,18 @@ test("capitalization does not split one person", () => {
 test("an account named like a group is a separate person", () => {
   assert.deepEqual(run("jaywyawhare", [review("arinjay", "APPROVED")]), ["arinjay"]);
 });
+test("each run sets a status on every open PR", async () => {
+  const check = require("./independent-review.cjs");
+  const prs = [
+    { number: 1, user: { login: "jaywyawhare" }, head: { sha: "a" } },
+    { number: 2, user: { login: "jaywyawhare" }, head: { sha: "b" } },
+  ];
+  const reviews = { 1: [review("arrry-hydraDB", "APPROVED", "a")], 2: [review("SohamRatnaparkhi", "APPROVED", "b")] };
+  const statuses = [];
+  const github = {
+    rest: { pulls: { list: "list", listReviews: "reviews" }, repos: { createCommitStatus: async (s) => statuses.push(s) } },
+    paginate: async (fn, args) => (fn === "list" ? prs : reviews[args.pull_number]),
+  };
+  await check({ github, context: { repo: { owner: "o", repo: "r" } }, core: { info() {} } });
+  assert.deepEqual(statuses.map((s) => [s.sha, s.context, s.state]), [["a", "independent-review", "failure"], ["b", "independent-review", "success"]]);
+});

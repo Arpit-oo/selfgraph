@@ -1,6 +1,6 @@
 // Set the commit status "independent-review" on the PR head: success only when a person other than the PR author
 // approves the current head. Accounts of one person are grouped in vouched.json "people", so an approval from the
-// author's second account does not count. Runs only from default-branch workflows (pull_request_target, workflow_run).
+// author's second account does not count. Runs only from default-branch workflows (pull_request_target, workflow_run, schedule).
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
@@ -15,18 +15,12 @@ function independentApprovers({ author, headSha, reviews, people }) {
     .map((r) => r.user.login);
 }
 
-async function pullRequests({ github, context }) {
-  if (context.payload.pull_request) return [context.payload.pull_request];
-  const run = context.payload.workflow_run;
-  const open = await github.paginate(github.rest.pulls.list, {
-    ...context.repo, state: "open", head: `${run.head_repository.owner.login}:${run.head_branch}`, per_page: 100,
-  });
-  return open.filter((pr) => pr.head.sha === run.head_sha);
-}
-
+// Every run checks every open PR, and all runs share one concurrency group (independent-review.yml).
+// So the last run reads the latest reviews, and a lost or skipped trigger is fixed by the next run or the schedule.
 module.exports = async ({ github, context, core }) => {
   const { people = {} } = JSON.parse(readFileSync(join(__dirname, "../vouched.json"), "utf8"));
-  for (const pr of await pullRequests({ github, context })) {
+  const open = await github.paginate(github.rest.pulls.list, { ...context.repo, state: "open", per_page: 100 });
+  for (const pr of open) {
     const reviews = await github.paginate(github.rest.pulls.listReviews, { ...context.repo, pull_number: pr.number, per_page: 100 });
     const approvers = independentApprovers({ author: pr.user.login, headSha: pr.head.sha, reviews, people });
     const description = approvers.length

@@ -1,17 +1,25 @@
 name: Independent review
 
 # Runs only from the default branch, so a PR cannot change it. review-submitted.yml starts it after each review.
+# The schedule re-checks all open PRs, so a PR that changes review-submitted.yml cannot keep an old success.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
   workflow_run:
     workflows: [Review submitted]
     types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
 
 permissions:
   contents: read
   pull-requests: read
   statuses: write
+
+# One queue for all runs. A newer pending run replaces an older one, and each run checks all open PRs.
+concurrency:
+  group: independent-review
+  cancel-in-progress: false
 
 jobs:
   evaluate:
