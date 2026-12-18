@@ -1,21 +1,20 @@
 name: Independent review
 
+# Runs only from the default branch, so a PR cannot change it. review-submitted.yml starts it after each review.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
+  workflow_run:
+    workflows: [Review submitted]
+    types: [completed]
 
 permissions:
   contents: read
   pull-requests: read
-
-concurrency:
-  group: independent-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  statuses: write
 
 jobs:
-  independent-review:
+  evaluate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

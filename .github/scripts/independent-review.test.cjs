@@ -23,3 +23,10 @@ test("a later dismissal or change request replaces the approval", () => {
 test("unmapped accounts are separate people", () => {
   assert.deepEqual(run("adityamishra-hydradb", [review("arrry-hydraDB", "APPROVED")]), ["arrry-hydraDB"]);
 });
+test("capitalization does not split one person", () => {
+  assert.deepEqual(run("jaywyawhare", [review("arrry-hydradb", "APPROVED")]), []);
+  assert.deepEqual(run("JaywyaWhare", [review("ARRRY-HYDRADB", "APPROVED")]), []);
+});
+test("an account named like a group is a separate person", () => {
+  assert.deepEqual(run("jaywyawhare", [review("arinjay", "APPROVED")]), ["arinjay"]);
+});
