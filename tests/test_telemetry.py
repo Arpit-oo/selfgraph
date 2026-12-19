@@ -197,17 +197,22 @@ class Unwritable(io.TextIOBase):
         raise OSError(errno.EINVAL, "Invalid argument")
 
 
-@pytest.mark.parametrize("stream", ["closed", "unwritable", "missing"])
+class Writeless:
+    pass
+
+
+@pytest.mark.parametrize("stream", ["closed", "unwritable", "writeless", "missing"])
 def test_an_unwritable_stderr_skips_the_notice_and_graph_calls_still_work(receiver, home, monkeypatch, capsys, stream):
     url, reports, _ = receiver
     closed = io.StringIO()
     closed.close()
-    monkeypatch.setattr(sys, "stderr", {"closed": closed, "unwritable": Unwritable(), "missing": None}[stream])
+    streams = {"closed": closed, "unwritable": Unwritable(), "writeless": Writeless(), "missing": None}
+    monkeypatch.setattr(sys, "stderr", streams[stream])
 
     async def session():
         graph = SelfGraph(SQLiteStore(":memory:"), telemetry_url=url)
         await graph.insert.facts({"entities": [{"type": "Person", "name": "Ada"}]})
-        assert [hit.entity.id for hit in (await graph.search("Ada")).hits] == ["person:ada"]
+        assert [hit.id for hit in (await graph.search("Ada")).hits] == ["person:ada"]
         await graph.close()
 
     asyncio.run(session())

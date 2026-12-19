@@ -209,10 +209,10 @@ def _print_notice() -> None:
     try:
         fd = stream.fileno()
     except (AttributeError, OSError, ValueError):
-        with suppress(OSError, ValueError):
+        with suppress(AttributeError, OSError, ValueError):
             print(NOTICE, file=stream)
         return
-    with suppress(OSError, ValueError):
+    with suppress(AttributeError, OSError, ValueError):
         stream.flush()
         os.write(fd, f"{NOTICE}{os.linesep}".encode())
 
